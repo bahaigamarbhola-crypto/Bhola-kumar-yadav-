@@ -1,0 +1,226 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId
+        && isValidId(data.userId)
+        && isNonEmptyString(data.farmerName, 80)
+        && isBoundedString(data.phone, 15)
+        && data.languageCode in ['hi', 'en', 'te', 'mr']
+        && isNonEmptyString(data.state, 80)
+        && isNonEmptyString(data.district, 80)
+        && isNonEmptyString(data.block, 80)
+        && isNonEmptyString(data.panchayat, 80)
+        && isNonEmptyString(data.village, 80)
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data, userId) {
+      return data.userId == userId
+        && isValidId(data.userId)
+        && isNonEmptyString(data.titleHi, 160)
+        && isNonEmptyString(data.titleEn, 160)
+        && data.categoryId in ['CROPS', 'LIVESTOCK', 'MACHINERY', 'LAND', 'SEEDS']
+        && data.modeId in ['SELL', 'RENT']
+        && data.priceRupees is int && data.priceRupees >= 1 && data.priceRupees <= 100000000
+        && isNonEmptyString(data.priceUnitHi, 60)
+        && isNonEmptyString(data.quantityHi, 100)
+        && isNonEmptyString(data.descriptionHi, 1000)
+        && isNonEmptyString(data.sellerName, 80)
+        && data.phone is string && data.phone.matches('^[0-9]{10,15}$')
+        && isNonEmptyString(data.state, 80)
+        && isNonEmptyString(data.district, 80)
+        && isNonEmptyString(data.block, 80)
+        && isNonEmptyString(data.panchayat, 80)
+        && isNonEmptyString(data.village, 80)
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && isBoundedString(data.drawableKey, 60)
+        && data.photoUris is list && data.photoUris.size() <= 6
+        && (data.photoUris.size() == 0 || data.photoUris[0] is string)
+        && data.sold is bool
+        && data.moderationStatus in ['APPROVED', 'PENDING', 'REJECTED']
+        && isBoundedString(data.moderationReason, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedListing(data, userId, listingId) {
+      return data.userId == userId
+        && data.listingId == listingId
+        && isValidId(data.userId)
+        && isValidId(data.listingId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDoctorLog(data, userId) {
+      return data.userId == userId
+        && isValidId(data.userId)
+        && data.targetType in ['CROP', 'LIVESTOCK']
+        && isNonEmptyString(data.diseaseName, 200)
+        && isNonEmptyString(data.cause, 800)
+        && isNonEmptyString(data.medicineAndDosage, 1000)
+        && isNonEmptyString(data.preventionTip, 800)
+        && isNonEmptyString(data.urgency, 60)
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private farmer profile (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll([
+          'userId', 'farmerName', 'phone', 'languageCode',
+          'state', 'district', 'block', 'panchayat', 'village',
+          'latitude', 'longitude', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'userId', 'farmerName', 'phone', 'languageCode',
+          'state', 'district', 'block', 'panchayat', 'village',
+          'latitude', 'longitude', 'createdAt', 'updatedAt'
+        ])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'farmerName', 'phone', 'languageCode',
+          'state', 'district', 'block', 'panchayat', 'village',
+          'latitude', 'longitude', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 2. Farmer's own listings (owner full control; APPROVED unsold readable publicly via collectionGroup below)
+      match /listings/{listingId} {
+        allow get: if isValidId(listingId) && (
+          isOwner(userId)
+          || (existing().moderationStatus == 'APPROVED' && existing().sold == false)
+        );
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(listingId)
+          && incoming().keys().hasAll([
+            'userId', 'titleHi', 'titleEn', 'categoryId', 'modeId',
+            'priceRupees', 'priceUnitHi', 'quantityHi', 'descriptionHi',
+            'sellerName', 'phone', 'state', 'district', 'block',
+            'panchayat', 'village', 'latitude', 'longitude',
+            'drawableKey', 'photoUris', 'sold',
+            'moderationStatus', 'moderationReason', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'userId', 'titleHi', 'titleEn', 'categoryId', 'modeId',
+            'priceRupees', 'priceUnitHi', 'quantityHi', 'descriptionHi',
+            'sellerName', 'phone', 'state', 'district', 'block',
+            'panchayat', 'village', 'latitude', 'longitude',
+            'drawableKey', 'photoUris', 'sold',
+            'moderationStatus', 'moderationReason', 'createdAt', 'updatedAt'
+          ])
+          && isValidListing(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(listingId)
+          && isValidListing(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: AI Moderation recheck update
+            incoming().diff(existing()).affectedKeys().hasOnly(['moderationStatus', 'moderationReason', 'updatedAt'])
+            // Action: Mark sold / unsold
+            || incoming().diff(existing()).affectedKeys().hasOnly(['sold', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(listingId);
+      }
+
+      // 3. Private saved/bookmarked listings
+      match /saved_listings/{listingId} {
+        allow get: if isOwner(userId) && isValidId(listingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(listingId)
+          && incoming().keys().hasAll(['userId', 'listingId', 'createdAt'])
+          && incoming().keys().hasOnly(['userId', 'listingId', 'createdAt'])
+          && isValidSavedListing(incoming(), userId, listingId)
+          && incoming().createdAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(listingId);
+      }
+
+      // 4. Private AI Doctor diagnosis logs
+      match /doctor_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && incoming().keys().hasAll([
+            'userId', 'targetType', 'diseaseName', 'cause',
+            'medicineAndDosage', 'preventionTip', 'urgency', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'userId', 'targetType', 'diseaseName', 'cause',
+            'medicineAndDosage', 'preventionTip', 'urgency', 'createdAt'
+          ])
+          && isValidDoctorLog(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+      }
+    }
+
+    // 5. Public OLX-style marketplace browse (ONLY APPROVED & unsold listings)
+    match /{path=**}/listings/{listingId} {
+      allow get: if isValidId(listingId)
+        && existing().moderationStatus == 'APPROVED'
+        && existing().sold == false;
+      allow list: if existing().moderationStatus == 'APPROVED'
+        && existing().sold == false;
+    }
+  }
+}

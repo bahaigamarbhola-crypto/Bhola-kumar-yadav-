@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Farmer profile and village location synced between Android and Web apps.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 15 },
+        "languageCode": { "type": "string", "enum": ["hi", "en", "te", "mr"] },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "block": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "panchayat": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "village": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "userId",
+        "farmerName",
+        "phone",
+        "languageCode",
+        "state",
+        "district",
+        "block",
+        "panchayat",
+        "village",
+        "latitude",
+        "longitude",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Agricultural marketplace listing created by a farmer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titleHi": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "categoryId": { "type": "string", "enum": ["CROPS", "LIVESTOCK", "MACHINERY", "LAND", "SEEDS"] },
+        "modeId": { "type": "string", "enum": ["SELL", "RENT"] },
+        "priceRupees": { "type": "number" },
+        "priceUnitHi": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "quantityHi": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "descriptionHi": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 15 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "block": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "panchayat": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "village": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "drawableKey": { "type": "string", "maxLength": 60 },
+        "photoUris": { "type": "array" },
+        "sold": { "type": "boolean" },
+        "moderationStatus": { "type": "string", "enum": ["APPROVED", "PENDING", "REJECTED"] },
+        "moderationReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "userId",
+        "titleHi",
+        "titleEn",
+        "categoryId",
+        "modeId",
+        "priceRupees",
+        "priceUnitHi",
+        "quantityHi",
+        "descriptionHi",
+        "sellerName",
+        "phone",
+        "state",
+        "district",
+        "block",
+        "panchayat",
+        "village",
+        "latitude",
+        "longitude",
+        "drawableKey",
+        "photoUris",
+        "sold",
+        "moderationStatus",
+        "moderationReason",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedListing": {
+      "title": "SavedListing",
+      "description": "Bookmarked listing reference for a farmer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "listingId", "createdAt"]
+    },
+    "DoctorLog": {
+      "title": "DoctorLog",
+      "description": "AI Crop & Livestock Doctor diagnosis log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["CROP", "LIVESTOCK"] },
+        "diseaseName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "cause": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "medicineAndDosage": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "preventionTip": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "urgency": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "userId",
+        "targetType",
+        "diseaseName",
+        "cause",
+        "medicineAndDosage",
+        "preventionTip",
+        "urgency",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Farmer account profile and GPS/village address (private to owner)."
+    },
+    "/users/{userId}/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Marketplace listings created by the farmer (owner write; APPROVED unsold readable publicly via collectionGroup)."
+    },
+    "/users/{userId}/saved_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/SavedListing" },
+      "description": "Saved/bookmarked listings for the farmer (private to owner)."
+    },
+    "/users/{userId}/doctor_logs/{logId}": {
+      "schema": { "$ref": "#/entities/DoctorLog" },
+      "description": "AI Crop and Livestock Doctor diagnosis history (private to owner)."
+    }
+  }
+}

@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  :root {
+    --font-display: "Hind", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, sans-serif;
+    --font-sans: "Noto Sans Devanagari", "Noto Sans Telugu", "Hind", system-ui, -apple-system, sans-serif;
+    --font-num: "Poppins", "Noto Sans Devanagari", system-ui, sans-serif;
+
+    --harvest-green: #1B5E20;
+    --harvest-green-light: #2E7D32;
+    --harvest-green-container: #D7F0D9;
+    --saffron-accent: #E65100;
+    --saffron-bright: #F57C00;
+    --saffron-container: #FFE4CC;
+    --teal-crop: #00695C;
+    --teal-container: #CFF2EC;
+    --cream-canvas: #FAF8F2;
+    --warm-surface-variant: #F0EDE4;
+    --card-white: #FFFFFF;
+    --soil-ink: #1B2118;
+    --muted-bark: #566052;
+    --outline-stone: #D5D1C5;
+    --call-blue: #1565C0;
+    --whatsapp-green: #128C7E;
+    --sold-red: #C62828;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--cream-canvas);
+    color: var(--soil-ink);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.font-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

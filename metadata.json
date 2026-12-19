@@ -1,0 +1,6 @@
+{
+  "name": "Smart Kisan Bazaar (स्मार्ट किसान बाज़ार)",
+  "description": "भारतीय किसानों के लिए OLX जैसा संपूर्ण स्मार्ट किसान बाज़ार — फसल, पशु, ट्रैक्टर/मशीनरी, बीज-खाद, AI फसल व पशु डॉक्टर, और सख्त AI विज्ञापन जाँच।",
+  "requestFramePermissions": ["geolocation", "microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
