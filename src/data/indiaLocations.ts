@@ -325,6 +325,131 @@ export const DISTRICT_COORDINATES: Record<string, { lat: number; lng: number }> 
   karnal: { lat: 29.6857, lng: 76.9905 },
 };
 
+export interface VillageDirectoryEntry {
+  name: string;
+  aliases?: string[];
+  lat?: number;
+  lng?: number;
+  postcode?: string;
+}
+
+export interface PanchayatDirectoryEntry {
+  name: string;
+  aliases?: string[];
+  lat?: number;
+  lng?: number;
+  postcode?: string;
+  villages: VillageDirectoryEntry[];
+}
+
+export interface LocationCandidate {
+  id: string;
+  label: string;
+  state: string;
+  district: string;
+  block: string;
+  panchayat: string;
+  village: string;
+  postcode?: string;
+  lat: number;
+  lng: number;
+  precision: "village" | "panchayat" | "block" | "district" | "state";
+  source: "verified" | "photon" | "nominatim";
+}
+
+export const BLOCK_COORDINATES: Record<string, { lat: number; lng: number; postcode?: string }> = {
+  "godda:pathargama": { lat: 24.9241, lng: 87.2542, postcode: "814147" },
+  "godda:godda": { lat: 24.8267, lng: 87.2142, postcode: "814133" },
+  "godda:mahagama": { lat: 25.0218, lng: 87.3095, postcode: "814154" },
+  "godda:poreyahat": { lat: 24.6967, lng: 87.1774, postcode: "814153" },
+  "godda:basantrai": { lat: 24.9746, lng: 87.1419, postcode: "814155" },
+  "godda:boarijor": { lat: 25.0419, lng: 87.4209, postcode: "814165" },
+  "godda:meherma": { lat: 25.1345, lng: 87.3679, postcode: "814160" },
+  "godda:thakur gangti": { lat: 25.1583, lng: 87.4792, postcode: "813208" },
+  "godda:sundarpahari": { lat: 24.7541, lng: 87.4193, postcode: "814156" },
+};
+
+/**
+ * Verified administrative Gram Panchayat -> Village hierarchy (keyed as `district:block` lowercase).
+ * Includes real official spellings plus common Hindi/phonetic aliases so rural farmers match accurately.
+ */
+export const VERIFIED_BLOCK_PANCHAYATS: Record<
+  string,
+  { state: string; district: string; block: string; panchayats: PanchayatDirectoryEntry[] }
+> = {
+  "godda:pathargama": {
+    state: "Jharkhand",
+    district: "Godda",
+    block: "Pathargama",
+    panchayats: [
+      {
+        name: "Korka Ghat",
+        aliases: ["Korka", "Korkaghat", "कोरका", "कोरका घाट", "कोरकाघाट"],
+        lat: 24.8273,
+        lng: 87.2363,
+        postcode: "814133",
+        villages: [
+          {
+            name: "Kanhaipakaria",
+            aliases: [
+              "Kanhaipakriya",
+              "Kanhi Pakaria",
+              "Kanhi Prakriya",
+              "Kanhaipakria",
+              "Kanhai Pakaria",
+              "Kanhai Pakriya",
+              "कन्हाईपकरिया",
+              "कन्हाई पकड़िया",
+              "कान्ही प्रक्रिया",
+            ],
+            lat: 24.8273,
+            lng: 87.2363,
+            postcode: "814133",
+          },
+          {
+            name: "Korkaghat",
+            aliases: ["Korka", "Korka Ghat", "कोरका", "कोरका घाट", "कोरकाघाट"],
+            lat: 24.8273,
+            lng: 87.2363,
+            postcode: "814133",
+          },
+          { name: "Amad Khani", aliases: ["Amadkhani", "अमादखानी", "अमाद खानी"] },
+          { name: "Chakwa", aliases: ["चकवा"] },
+          { name: "Chamra Koli", aliases: ["Chamrakoli", "चमराकोली", "चमरा कोली"] },
+          { name: "Dighi", aliases: ["डीघी"] },
+          { name: "Sanatan", aliases: ["सनातन"] },
+          { name: "Simariya", aliases: ["Simaria", "सिमरिया"] },
+        ],
+      },
+      {
+        name: "Pathargama",
+        aliases: ["पथरगामा", "पत्थरगामा"],
+        lat: 24.9241,
+        lng: 87.2542,
+        postcode: "814147",
+        villages: [{ name: "Pathargama", aliases: ["पथरगामा"], lat: 24.9241, lng: 87.2542, postcode: "814147" }],
+      },
+      { name: "Boha", aliases: ["बोहा"], villages: [{ name: "Boha", aliases: ["बोहा"] }] },
+      { name: "Chilara", aliases: ["चिलरा"], villages: [{ name: "Chilara", aliases: ["चिलरा"] }] },
+      { name: "Chilkara Gowind", aliases: ["Chilkara Govind", "चिलकारा गोविंद"], villages: [{ name: "Chilkara Gowind", aliases: ["Chilkara Govind"] }] },
+      { name: "Gangta Kala", aliases: ["Gangtakala", "गंगटा कला"], villages: [{ name: "Gangta Kala", aliases: ["Gangtakala"] }] },
+      { name: "Ghat Kurawa", aliases: ["Ghatkurba", "घाट कुरवा"], villages: [{ name: "Ghat Kurawa", aliases: ["Ghatkurba"] }] },
+      { name: "Kasturiya", aliases: ["Kasturia", "कस्तूरिया"], villages: [{ name: "Kasturiya", aliases: ["Kasturia"] }] },
+      { name: "Lakhanpahari", aliases: ["Lakhan Pahari", "लखनपहाड़ी"], villages: [{ name: "Lakhanpahari", aliases: ["Lakhan Pahari"] }] },
+      { name: "Latouna", aliases: ["लटौना"], villages: [{ name: "Latouna", aliases: ["लटौना"] }] },
+      { name: "Maheshlitti", aliases: ["महेशलिट्टी"], villages: [{ name: "Maheshlitti", aliases: ["महेशलिट्टी"] }] },
+      { name: "Malnistara", aliases: ["मालनिस्तारा"], villages: [{ name: "Malnistara", aliases: ["मालनिस्तारा"] }] },
+      { name: "Manchhitar", aliases: ["मनछीतर"], villages: [{ name: "Manchhitar", aliases: ["मनछीतर"] }] },
+      { name: "Pandua", aliases: ["पंडुआ"], villages: [{ name: "Pandua", aliases: ["पंडुआ"] }] },
+      { name: "Paraspani", aliases: ["परसपानी"], villages: [{ name: "Paraspani", aliases: ["परसपानी"] }] },
+      { name: "Pipra", aliases: ["पिपरा"], villages: [{ name: "Pipra", aliases: ["पिपरा"] }] },
+      { name: "Ranipur", aliases: ["रानीपुर"], villages: [{ name: "Ranipur", aliases: ["रानीपुर"] }] },
+      { name: "Sonarchak", aliases: ["सोनारचक"], villages: [{ name: "Sonarchak", aliases: ["सोनारचक"] }] },
+      { name: "Wishaha", aliases: ["Bisaha", "बिसाहा", "विसाहा"], villages: [{ name: "Wishaha", aliases: ["Bisaha", "बिसाहा"] }] },
+    ],
+  },
+};
+
 export function normalizeLocationKey(value: string | null | undefined, type: "state" | "district" = "district"): string {
   const cleaned = String(value || "")
     .trim()
@@ -335,11 +460,33 @@ export function normalizeLocationKey(value: string | null | undefined, type: "st
   if (!cleaned) return "";
   if (type === "state" && STATE_HI_ALIASES[cleaned]) return STATE_HI_ALIASES[cleaned];
   if (type === "district" && DISTRICT_HI_ALIASES[cleaned]) return DISTRICT_HI_ALIASES[cleaned];
-  // Also check raw stripped Hindi key
   const raw = String(value || "").trim().toLowerCase();
   if (type === "state" && STATE_HI_ALIASES[raw]) return STATE_HI_ALIASES[raw];
   if (type === "district" && DISTRICT_HI_ALIASES[raw]) return DISTRICT_HI_ALIASES[raw];
   return cleaned;
+}
+
+const BLOCK_HI_ALIASES: Record<string, string> = {
+  "पथरगामा": "pathargama",
+  "पत्थरगामा": "pathargama",
+  "गोड्डा": "godda",
+  "महागामा": "mahagama",
+  "पोड़ैयाहाट": "poreyahat",
+  "बसंतराय": "basantrai",
+  "बोआरीजोर": "boarijor",
+  "मेहरमा": "meherma",
+  "ठाकुरगंगटी": "thakur gangti",
+  "सुंदरपहाड़ी": "sundarpahari",
+};
+
+function normalizeBlockKey(block: string | null | undefined): string {
+  const cleaned = String(block || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s*(block|प्रखंड|प्रखण्ड|tehsil|subdistrict)\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return BLOCK_HI_ALIASES[cleaned] || cleaned;
 }
 
 export function resolveCanonicalStateName(stateName: string): string {
@@ -373,42 +520,260 @@ export function findDistrictCoordinates(districtName: string, stateName: string)
   return findStateCoordinates(stateName);
 }
 
+export function findBlockCoordinates(
+  blockName: string,
+  districtName: string,
+  stateName: string
+): { lat: number; lng: number; precision: "block" | "district" | "state"; postcode?: string } {
+  const distKey = normalizeLocationKey(districtName, "district");
+  const blockKey = normalizeBlockKey(blockName);
+  const combo = `${distKey}:${blockKey}`;
+  if (BLOCK_COORDINATES[combo]) {
+    return {
+      lat: BLOCK_COORDINATES[combo].lat,
+      lng: BLOCK_COORDINATES[combo].lng,
+      precision: "block",
+      postcode: BLOCK_COORDINATES[combo].postcode,
+    };
+  }
+  if (distKey && DISTRICT_COORDINATES[distKey]) {
+    return { ...DISTRICT_COORDINATES[distKey], precision: "district" };
+  }
+  return { ...findStateCoordinates(stateName), precision: "state" };
+}
+
+export function getPanchayatOptions(district: string, block: string): PanchayatDirectoryEntry[] {
+  const key = `${normalizeLocationKey(district, "district")}:${normalizeBlockKey(block)}`;
+  return VERIFIED_BLOCK_PANCHAYATS[key]?.panchayats || [];
+}
+
+export function getVillageOptions(
+  district: string,
+  block: string,
+  panchayat: string
+): VillageDirectoryEntry[] {
+  const list = getPanchayatOptions(district, block);
+  const pNorm = panchayat.trim().toLowerCase();
+  if (!pNorm) return [];
+  const found = list.find(
+    (p) =>
+      p.name.toLowerCase() === pNorm ||
+      p.aliases?.some((al) => al.toLowerCase() === pNorm) ||
+      p.name.toLowerCase().includes(pNorm) ||
+      pNorm.includes(p.name.toLowerCase())
+  );
+  return found ? found.villages : [];
+}
+
+function compactText(val: string): string {
+  return String(val || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f]/g, "");
+}
+
+function fuzzyIncludes(haystack: string, needle: string): boolean {
+  if (!needle) return false;
+  const h = compactText(haystack);
+  const n = compactText(needle);
+  if (!h || !n) return false;
+  if (h.includes(n) || n.includes(h)) return true;
+  // Simple bigram similarity for rural spelling variants like "kanhi prakriya" vs "kanhaipakaria"
+  if (n.length < 4 || h.length < 4) return false;
+  const bigrams = new Set<string>();
+  for (let i = 0; i < n.length - 1; i++) bigrams.add(n.slice(i, i + 2));
+  let hits = 0;
+  for (const bg of bigrams) {
+    if (h.includes(bg)) hits++;
+  }
+  return hits / bigrams.size >= 0.62;
+}
+
+export function searchLocalRuralDirectory(
+  rawQuery: string,
+  filters?: { state?: string; district?: string; block?: string }
+): LocationCandidate[] {
+  const q = rawQuery.trim();
+  if (q.length < 2) return [];
+  const qLower = q.toLowerCase();
+  const stateFilter = filters?.state ? normalizeLocationKey(filters.state, "state") : "";
+  const distFilter = filters?.district ? normalizeLocationKey(filters.district, "district") : "";
+  const blockFilter = filters?.block ? normalizeBlockKey(filters.block) : "";
+
+  const hits: Array<{ score: number; candidate: LocationCandidate }> = [];
+
+  for (const entry of Object.values(VERIFIED_BLOCK_PANCHAYATS)) {
+    const entryStateKey = normalizeLocationKey(entry.state, "state");
+    const entryDistKey = normalizeLocationKey(entry.district, "district");
+    const entryBlockKey = normalizeBlockKey(entry.block);
+    const blockCoords = BLOCK_COORDINATES[`${entryDistKey}:${entryBlockKey}`] ||
+      findDistrictCoordinates(entry.district, entry.state);
+
+    let contextBonus = 0;
+    if (stateFilter && entryStateKey === stateFilter) contextBonus += 3;
+    if (distFilter && entryDistKey === distFilter) contextBonus += 4;
+    if (blockFilter && entryBlockKey === blockFilter) contextBonus += 5;
+
+    for (const p of entry.panchayats) {
+      const pCoords =
+        p.lat && p.lng
+          ? { lat: p.lat, lng: p.lng }
+          : { lat: blockCoords.lat, lng: blockCoords.lng };
+      const pPostcode = p.postcode || (blockCoords as { postcode?: string }).postcode || "";
+
+      // Check villages first (highest priority)
+      for (const v of p.villages) {
+        const namesToCheck = [v.name, ...(v.aliases || [])];
+        const exactHit = namesToCheck.some(
+          (nm) => nm.toLowerCase() === qLower || compactText(nm) === compactText(q)
+        );
+        const partialHit =
+          !exactHit &&
+          namesToCheck.some(
+            (nm) => nm.toLowerCase().includes(qLower) || fuzzyIncludes(nm, q)
+          );
+        const pinHit = Boolean(v.postcode && v.postcode === q);
+
+        if (exactHit || partialHit || pinHit) {
+          const lat = v.lat ?? pCoords.lat;
+          const lng = v.lng ?? pCoords.lng;
+          const postcode = v.postcode || pPostcode;
+          hits.push({
+            score: (exactHit ? 100 : pinHit ? 80 : 65) + contextBonus,
+            candidate: {
+              id: `verified_v_${entryDistKey}_${entryBlockKey}_${p.name}_${v.name}`.toLowerCase(),
+              label: [v.name, p.name, entry.block, entry.district, entry.state]
+                .filter(Boolean)
+                .join(", ") + (postcode ? ` (${postcode})` : ""),
+              state: entry.state,
+              district: entry.district,
+              block: entry.block,
+              panchayat: p.name,
+              village: v.name,
+              postcode,
+              lat,
+              lng,
+              precision: v.lat && v.lng ? "village" : "panchayat",
+              source: "verified",
+            },
+          });
+        }
+      }
+
+      // Check Panchayat names
+      const pNames = [p.name, ...(p.aliases || [])];
+      const pExact = pNames.some(
+        (nm) => nm.toLowerCase() === qLower || compactText(nm) === compactText(q)
+      );
+      const pPartial =
+        !pExact &&
+        pNames.some(
+          (nm) => nm.toLowerCase().includes(qLower) || fuzzyIncludes(nm, q)
+        );
+      if (pExact || pPartial) {
+        hits.push({
+          score: (pExact ? 85 : 50) + contextBonus,
+          candidate: {
+            id: `verified_p_${entryDistKey}_${entryBlockKey}_${p.name}`.toLowerCase(),
+            label: `${p.name} (पंचायत), ${entry.block}, ${entry.district}, ${entry.state}` +
+              (pPostcode ? ` (${pPostcode})` : ""),
+            state: entry.state,
+            district: entry.district,
+            block: entry.block,
+            panchayat: p.name,
+            village: "",
+            postcode: pPostcode,
+            lat: pCoords.lat,
+            lng: pCoords.lng,
+            precision: "panchayat",
+            source: "verified",
+          },
+        });
+      }
+    }
+
+    // Check Block match
+    if (
+      entry.block.toLowerCase().includes(qLower) ||
+      fuzzyIncludes(entry.block, q)
+    ) {
+      hits.push({
+        score: (entry.block.toLowerCase() === qLower ? 75 : 40) + contextBonus,
+        candidate: {
+          id: `verified_b_${entryDistKey}_${entryBlockKey}`.toLowerCase(),
+          label: `${entry.block} (ब्लॉक), ${entry.district}, ${entry.state}`,
+          state: entry.state,
+          district: entry.district,
+          block: entry.block,
+          panchayat: "",
+          village: "",
+          postcode: (blockCoords as { postcode?: string }).postcode || "",
+          lat: blockCoords.lat,
+          lng: blockCoords.lng,
+          precision: "block",
+          source: "verified",
+        },
+      });
+    }
+  }
+
+  return hits
+    .sort((a, b) => b.score - a.score)
+    .map((h) => h.candidate)
+    .slice(0, 8);
+}
+
+export async function searchLocationsApi(params: {
+  q?: string;
+  state?: string;
+  district?: string;
+  block?: string;
+  village?: string;
+}): Promise<LocationCandidate[]> {
+  try {
+    const url = new URL("/api/location/search", window.location.origin);
+    if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
+    if (params.state?.trim()) url.searchParams.set("state", params.state.trim());
+    if (params.district?.trim()) url.searchParams.set("district", params.district.trim());
+    if (params.block?.trim()) url.searchParams.set("block", params.block.trim());
+    if (params.village?.trim()) url.searchParams.set("village", params.village.trim());
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 7500);
+    const res = await fetch(url.toString(), {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    window.clearTimeout(timeoutId);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { results?: LocationCandidate[] };
+    return Array.isArray(data.results) ? data.results : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function geocodeLocationWithOsm(
   village: string,
   block: string,
   district: string,
   state: string
 ): Promise<{ lat: number; lng: number } | null> {
-  const queries = [
-    [village, block, district, state, "India"].filter(Boolean).join(", "),
-    [district, state, "India"].filter(Boolean).join(", "),
-  ].filter(Boolean);
-
-  for (const q of queries) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`,
-        {
-          headers: { Accept: "application/json" },
-          signal: controller.signal,
-        }
-      );
-      window.clearTimeout(timeoutId);
-      if (!res.ok) continue;
-      const results = (await res.json()) as Array<{ lat?: string; lon?: string }>;
-      const first = results?.[0];
-      if (first?.lat && first?.lon) {
-        const lat = Number(first.lat);
-        const lng = Number(first.lon);
-        if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
-          return { lat, lng };
-        }
-      }
-    } catch {
-      // ignore geocoding network/abort error and try fallback
+  // 1. Check verified local rural directory first for instant exact match
+  if (village.trim()) {
+    const localHits = searchLocalRuralDirectory(village, { state, district, block });
+    const exactVillage = localHits.find(
+      (h) => h.precision === "village" && h.source === "verified"
+    );
+    if (exactVillage) {
+      return { lat: exactVillage.lat, lng: exactVillage.lng };
     }
+  }
+
+  // 2. Query our reliable server-side Photon + Nominatim proxy
+  const results = await searchLocationsApi({ village, block, district, state });
+  const first = results[0];
+  if (first && Number.isFinite(first.lat) && Number.isFinite(first.lng)) {
+    return { lat: first.lat, lng: first.lng };
   }
   return null;
 }
@@ -422,35 +787,43 @@ export async function reverseGeocodeWithOsm(
   block?: string;
   panchayat?: string;
   village?: string;
+  postcode?: string;
+  displayName?: string;
+  source?: string;
 }> {
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
-        lat
-      )}&lon=${encodeURIComponent(lng)}&zoom=14&addressdetails=1`,
-      {
-        headers: {
-          Accept: "application/json",
-        },
-      }
-    );
+    const url = new URL("/api/location/reverse", window.location.origin);
+    url.searchParams.set("lat", String(lat));
+    url.searchParams.set("lng", String(lng));
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 7500);
+    const res = await fetch(url.toString(), {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    window.clearTimeout(timeoutId);
     if (!res.ok) return {};
     const data = (await res.json()) as {
-      address?: Record<string, string>;
+      state?: string;
+      district?: string;
+      block?: string;
+      panchayat?: string;
+      village?: string;
+      postcode?: string;
+      displayName?: string;
+      source?: string;
     };
-    const addr = data.address || {};
-    const rawState = addr.state || "";
-    const matchedState =
-      INDIA_STATES.find((s) => s.name.toLowerCase() === rawState.toLowerCase())?.name || rawState;
-    const rawDistrict = (addr.state_district || addr.county || "").replace(/\s*District$/i, "").trim();
-    const block = addr.subdistrict || addr.tehsil || addr.block || addr.county || "";
-    const village = addr.village || addr.hamlet || addr.town || addr.suburb || addr.city || "";
+    const matchedState = data.state ? resolveCanonicalStateName(data.state) : "";
     return {
-      state: matchedState,
-      district: rawDistrict,
-      block,
-      panchayat: village,
-      village,
+      state: matchedState || undefined,
+      district: data.district || undefined,
+      block: data.block || undefined,
+      panchayat: data.panchayat || undefined,
+      village: data.village || undefined,
+      postcode: data.postcode || undefined,
+      displayName: data.displayName || undefined,
+      source: data.source || undefined,
     };
   } catch {
     return {};

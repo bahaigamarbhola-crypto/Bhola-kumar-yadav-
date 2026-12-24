@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Camera, Heart, MapPin, MessageCircle, Phone, Sprout } from "lucide-react";
+import { Camera, Heart, MapPin, MessageCircle, Phone, Sprout, Video } from "lucide-react";
 import { TRANSLATIONS } from "../i18n/translations";
 import type { CategoryId, LanguageCode, Listing } from "../types";
 import { formatRupees, getListingExpiryInfo } from "../utils/fuzzySearch";
@@ -75,7 +75,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   const expiry = listing.isUserCreated ? getListingExpiryInfo(listing) : null;
 
   return (
-    <article className="group bg-white rounded-xl border border-[#E5E2D7] overflow-hidden flex flex-col justify-between transition-all duration-150 hover:-translate-y-0.5 hover:border-[#1B5E20]/40 hover:shadow-lg">
+    <article className="group bg-white rounded-2xl border border-[#E0E0D8] overflow-hidden flex flex-col justify-between transition-all duration-150 hover:-translate-y-0.5 hover:border-[#14532D]/40 hover:shadow-[0_10px_28px_-12px_rgba(20,83,45,0.22)]">
       <div
         onClick={() => onOpenDetail(listing)}
         role="button"
@@ -86,10 +86,10 @@ export const ListingCard: React.FC<ListingCardProps> = ({
             onOpenDetail(listing);
           }
         }}
-        className="cursor-pointer flex-1 flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1B5E20]"
+        className="cursor-pointer flex-1 flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#14532D]"
       >
         {/* Photo Container with resilient CSS fallback */}
-        <div className="relative aspect-[4/3] bg-[#F0EDE4] overflow-hidden">
+        <div className="relative aspect-[4/3] bg-[#EFEFEA] overflow-hidden">
           {!fallbackError ? (
             <img
               src={primaryImage}
@@ -102,10 +102,10 @@ export const ListingCard: React.FC<ListingCardProps> = ({
                   setFallbackError(true);
                 }
               }}
-              className="w-full h-full object-cover transition-transform duration-200 hover:scale-[1.02]"
+              className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#D7F0D9] to-[#F0EDE4] flex flex-col items-center justify-center p-3 text-center text-[#1B5E20]">
+            <div className="w-full h-full bg-gradient-to-br from-[#E6F4EA] to-[#EFEFEA] flex flex-col items-center justify-center p-3 text-center text-[#14532D]">
               <Sprout className="w-8 h-8 mb-1 opacity-75" />
               <span className="text-[11px] font-semibold line-clamp-2">{displayTitle}</span>
             </div>
@@ -114,7 +114,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
           {/* Subtle scrim behind top save button for bright photos */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/25 to-transparent" />
 
-          {/* Save Heart Button (44px tap zone visually compact) */}
+          {/* Save Heart Button */}
           <button
             type="button"
             onClick={(e) => {
@@ -122,55 +122,59 @@ export const ListingCard: React.FC<ListingCardProps> = ({
               onToggleSave(listing.listingId);
             }}
             aria-label={isSaved ? "Unsave listing" : "Save listing"}
-            className="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-white/95 hover:bg-white flex items-center justify-center shadow-sm transition-transform active:scale-95 cursor-pointer"
+            className="absolute top-2 right-2 w-9 h-9 rounded-full bg-white/95 hover:bg-white flex items-center justify-center shadow-sm transition-transform active:scale-95 cursor-pointer"
           >
             <Heart
-              className={`w-4 h-4 ${isSaved ? "fill-[#C62828] text-[#C62828]" : "text-[#1B2118]"}`}
+              className={`w-4 h-4 ${isSaved ? "fill-[#B91C1C] text-[#B91C1C]" : "text-[#161C15]"}`}
             />
           </button>
 
           {listing.sold && (
             <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
-              <span className="px-3 py-1 rounded-lg bg-[#C62828] text-white font-bold text-xs tracking-wide">
+              <span className="px-3 py-1 rounded-lg bg-[#B91C1C] text-white font-bold text-xs tracking-wide">
                 {t.soldBadge}
               </span>
             </div>
           )}
 
-          {/* Bottom overlays: Rent indicator + multi-photo count */}
+          {/* Bottom overlays: Rent indicator + video/multi-photo count */}
           {isRent && !listing.sold && (
-            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-[#E65100] text-white text-[10px] font-bold shadow-xs">
+            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-[#E65100] text-white text-[10px] font-bold">
               {modeLabel}
             </span>
           )}
-          {listing.photoUris.length > 1 && (
-            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
-              <Camera className="w-3 h-3" />
-              {listing.photoUris.length}
-            </span>
-          )}
+          <div className="absolute bottom-2 right-2 flex items-center gap-1">
+            {listing.videoUrl && (
+              <span className="px-1.5 py-0.5 rounded bg-[#E65100]/95 text-white text-[10px] font-bold inline-flex items-center gap-0.5">
+                <Video className="w-3 h-3" />
+                {languageCode === "en" ? "Video" : "वीडियो"}
+              </span>
+            )}
+            {listing.photoUris.length > 1 && (
+              <span className="px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
+                <Camera className="w-3 h-3" />
+                {listing.photoUris.length}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Clean Metadata Hierarchy (no badge sandwich) */}
-        <div className="p-3 sm:p-3.5 flex-1 flex flex-col gap-1">
-          <div className="flex items-baseline justify-between gap-1.5">
-            <div className="font-num text-base sm:text-lg font-bold text-[#1B5E20] leading-tight truncate">
-              ₹{formatRupees(listing.priceRupees)}
-            </div>
-            <span className="text-[11px] font-semibold text-[#566052] truncate shrink-0 max-w-[48%]">
-              {isRent ? (languageCode === "en" ? "Rent" : "किराया") : categoryLabel}
-            </span>
+        {/* Clean Metadata Hierarchy */}
+        <div className="p-3.5 flex-1 flex flex-col gap-1">
+          <div className="text-[11px] font-medium text-[#535D50] truncate">
+            {isRent ? (languageCode === "en" ? "Rent" : "किराया") : categoryLabel}
+            {listing.priceUnitHi ? ` · ${listing.priceUnitHi}` : ""}
           </div>
 
-          {listing.priceUnitHi && (
-            <div className="text-[11px] text-[#566052] truncate">{listing.priceUnitHi}</div>
-          )}
+          <div className="font-num text-lg sm:text-[19px] font-bold text-[#14532D] leading-tight truncate">
+            ₹{formatRupees(listing.priceRupees)}
+          </div>
 
-          <h3 className="text-[13px] sm:text-sm font-semibold text-[#1B2118] line-clamp-2 leading-snug min-h-[2.35rem] pt-0.5">
+          <h3 className="text-[13px] sm:text-sm font-semibold text-[#161C15] line-clamp-2 leading-snug min-h-[2.35rem] pt-0.5">
             {displayTitle}
           </h3>
 
-          <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#566052] mt-auto pt-1">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] text-[#535D50] mt-auto pt-1.5">
             <div className="flex items-center gap-1 min-w-0 truncate">
               <MapPin className="w-3.5 h-3.5 text-[#E65100] shrink-0" />
               <span className="truncate">
@@ -182,10 +186,10 @@ export const ListingCard: React.FC<ListingCardProps> = ({
               <span
                 className={`shrink-0 font-semibold tabular-nums whitespace-nowrap ${
                   expiry.isExpired
-                    ? "text-[#C62828]"
+                    ? "text-[#B91C1C]"
                     : expiry.isExpiringSoon
                     ? "text-[#E65100]"
-                    : "text-[#1B5E20]/80"
+                    : "text-[#14532D]/80"
                 }`}
               >
                 {expiry.isExpired
@@ -194,28 +198,28 @@ export const ListingCard: React.FC<ListingCardProps> = ({
                     : "समाप्त"
                   : languageCode === "en"
                   ? `${expiry.daysRemaining}d left`
-                  : `${expiry.daysRemaining} दिन बाकी`}
+                  : `${expiry.daysRemaining} दिन`}
               </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* OLX-style bottom hairline + crisp Call (#1565C0) & WhatsApp (#128C7E) actions */}
-      <div className="px-2.5 sm:px-3 py-2 border-t border-[#F0EDE4] grid grid-cols-2 gap-1.5 bg-[#FDFCF8]">
+      {/* Bottom hairline + Call & WhatsApp actions */}
+      <div className="px-3 py-2.5 border-t border-[#EFEFEA] grid grid-cols-2 gap-2 bg-[#FAFAF8]">
         <a
           href={cleanPhone ? `tel:+91${cleanPhone}` : "#"}
           onClick={(e) => {
             if (!cleanPhone) e.preventDefault();
           }}
-          className={`min-h-[38px] rounded-lg text-white text-xs font-semibold flex items-center justify-center gap-1 transition-all active:scale-[0.98] whitespace-nowrap ${
+          className={`min-h-[38px] rounded-xl text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
             cleanPhone
               ? "bg-[#1565C0] hover:bg-[#0D47A1]"
               : "bg-slate-300 cursor-not-allowed pointer-events-none"
           }`}
         >
           <Phone className="w-3.5 h-3.5 shrink-0" />
-          <span>{languageCode === "en" ? "Call" : "कॉल"}</span>
+          <span>{languageCode === "en" ? "Call" : "कॉल करें"}</span>
         </a>
         <a
           href={
@@ -230,14 +234,14 @@ export const ListingCard: React.FC<ListingCardProps> = ({
           onClick={(e) => {
             if (!cleanPhone) e.preventDefault();
           }}
-          className={`min-h-[38px] rounded-lg text-white text-xs font-semibold flex items-center justify-center gap-1 transition-all active:scale-[0.98] whitespace-nowrap ${
+          className={`min-h-[38px] rounded-xl text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
             cleanPhone
               ? "bg-[#128C7E] hover:bg-[#0E7065]"
               : "bg-slate-300 cursor-not-allowed pointer-events-none"
           }`}
         >
           <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-          <span>WA</span>
+          <span>WhatsApp</span>
         </a>
       </div>
     </article>

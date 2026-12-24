@@ -60,6 +60,7 @@
         "longitude": { "type": "number" },
         "drawableKey": { "type": "string", "maxLength": 60 },
         "photoUris": { "type": "array" },
+        "videoUrl": { "type": "string", "maxLength": 500 },
         "sold": { "type": "boolean" },
         "moderationStatus": { "type": "string", "enum": ["APPROVED", "PENDING", "REJECTED"] },
         "moderationReason": { "type": "string", "maxLength": 300 },
@@ -129,6 +130,93 @@
         "urgency",
         "createdAt"
       ]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "1-to-1 buyer and seller conversation thread for a marketplace listing.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "listingPrice": { "type": "number" },
+        "listingPhoto": { "type": "string", "maxLength": 400 },
+        "lastMessageText": { "type": "string", "maxLength": 500 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "number" },
+        "buyerUnreadCount": { "type": "number" },
+        "sellerUnreadCount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": [
+        "chatId",
+        "buyerId",
+        "sellerId",
+        "buyerName",
+        "sellerName",
+        "listingId",
+        "listingTitle",
+        "listingPrice",
+        "listingPhoto",
+        "lastMessageText",
+        "lastMessageSenderId",
+        "lastMessageAt",
+        "buyerUnreadCount",
+        "sellerUnreadCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Immutable message sent between buyer and seller inside a chat thread.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "offerPrice": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "messageId",
+        "chatId",
+        "senderId",
+        "senderName",
+        "text",
+        "offerPrice",
+        "createdAt"
+      ]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Broadcast announcement sent by verified marketplace admin to all farmers.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["INFO", "MANDI", "WEATHER", "ALERT"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" }
+      },
+      "required": [
+        "notificationId",
+        "title",
+        "message",
+        "category",
+        "senderName",
+        "senderUid",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -147,6 +235,18 @@
     "/users/{userId}/doctor_logs/{logId}": {
       "schema": { "$ref": "#/entities/DoctorLog" },
       "description": "AI Crop and Livestock Doctor diagnosis history (private to owner)."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Private 1-to-1 buyer-seller chat thread (readable/writable only by buyerId and sellerId)."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable chat messages restricted strictly to participants of parent chat thread."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "Public farmer broadcast announcements created and deleted exclusively by verified admins."
     }
   }
 }

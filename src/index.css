@@ -7,37 +7,50 @@
     --font-sans: "Noto Sans Devanagari", "Noto Sans Telugu", "Hind", system-ui, -apple-system, sans-serif;
     --font-num: "Poppins", "Noto Sans Devanagari", system-ui, sans-serif;
 
-    --harvest-green: #1B5E20;
-    --harvest-green-light: #2E7D32;
-    --harvest-green-container: #D7F0D9;
+    --harvest-green: #14532D;
+    --harvest-green-deep: #0B331B;
+    --harvest-green-light: #1B5E20;
+    --harvest-green-container: #E6F4EA;
     --saffron-accent: #E65100;
     --saffron-bright: #F57C00;
-    --saffron-container: #FFE4CC;
-    --teal-crop: #00695C;
-    --teal-container: #CFF2EC;
-    --cream-canvas: #FAF8F2;
-    --warm-surface-variant: #F0EDE4;
+    --saffron-container: #FFF0E5;
+    --teal-crop: #0F5C52;
+    --teal-container: #E3F3F0;
+    --cream-canvas: #F7F7F5;
+    --warm-surface-variant: #EFEFEA;
     --card-white: #FFFFFF;
-    --soil-ink: #1B2118;
-    --muted-bark: #566052;
-    --outline-stone: #D5D1C5;
+    --soil-ink: #161C15;
+    --muted-bark: #535D50;
+    --outline-stone: #E0E0D8;
+    --outline-strong: #C9C9BF;
     --call-blue: #1565C0;
     --whatsapp-green: #128C7E;
-    --sold-red: #C62828;
+    --sold-red: #B91C1C;
+
+    --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: var(--cream-canvas);
+    color: var(--soil-ink);
   }
 
   body {
     background-color: var(--cream-canvas);
     color: var(--soil-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea {
+    font-family: inherit;
   }
 }
 
@@ -65,4 +78,44 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@keyframes modalRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-rise {
+  animation: modalRise 180ms var(--ease-smooth) forwards;
+}
+
+@keyframes panelFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-panel-fade {
+  animation: panelFade 180ms var(--ease-smooth) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-modal-rise,
+  .animate-panel-fade {
+    animation: none !important;
+  }
 }

@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from "react";
 import {
   Bookmark,
+  Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
   FileText,
   Globe,
   HelpCircle,
+  Link2,
   Loader2,
   Lock,
   LogOut,
@@ -17,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -30,7 +34,7 @@ import {
   updateListingModeration,
 } from "../lib/firestoreService";
 import { HELPLINE_EMAIL, HELPLINE_PHONE, TRANSLATIONS } from "../i18n/translations";
-import type { LanguageCode, Listing, ModerationStatus, UserProfile } from "../types";
+import type { ChatThread, LanguageCode, Listing, ModerationStatus, UserProfile } from "../types";
 import { calculateDistanceKm, formatRupees, getListingExpiryInfo } from "../utils/fuzzySearch";
 import { getCategoryFallbackImage, ListingCard } from "./ListingCard";
 
@@ -49,6 +53,9 @@ interface ProfileViewProps {
   onRefreshData: () => Promise<void>;
   onLogout: () => Promise<void>;
   onRequireLogin: () => void;
+  chats: ChatThread[];
+  onOpenChatsPage: () => void;
+  onBrowseListings: () => void;
 }
 
 type ListingFilterKey = "all" | "active" | "pending" | "sold" | "expired";
@@ -69,6 +76,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onRefreshData,
   onLogout,
   onRequireLogin,
+  chats,
+  onOpenChatsPage,
+  onBrowseListings: _onBrowseListings,
 }) => {
   const t = TRANSLATIONS[languageCode];
   const isEn = languageCode === "en";
@@ -79,6 +89,65 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [expandPolicyModal, setExpandPolicyModal] = useState(false);
   const [busyListingId, setBusyListingId] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const shareUrl = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    return window.location.origin;
+  }, []);
+
+  const handleCopyLink = async () => {
+    const url = shareUrl || "https://smartkisanbazaar.app";
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = url;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+      }
+      setCopiedLink(true);
+      setFeedbackMsg(isEn ? "Link copied! You can paste and share it anywhere." : "लिंक कॉपी हो गया! अब इसे कहीं भी शेयर करें।");
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setFeedbackMsg(isEn ? "Could not copy link." : "लिंक कॉपी नहीं हो सका।");
+    }
+  };
+
+  const handleShareProfile = async () => {
+    const url = shareUrl || "https://smartkisanbazaar.app";
+    const farmerLabel = profile?.farmerName?.trim();
+    const shareTitle = "Smart Kisan Bazaar";
+    const shareText = farmerLabel
+      ? isEn
+        ? `Check out ${farmerLabel}'s farm listings on Smart Kisan Bazaar:`
+        : `${farmerLabel} के खेती के विज्ञापन स्मार्ट किसान बाज़ार पर देखें:`
+      : isEn
+      ? "Buy, sell & rent crops, livestock, tractors, and farmland directly from farmers:"
+      : "फ़सल, पशु, ट्रैक्टर और ज़मीन की सीधी खरीद-बिक्री स्मार्ट किसान बाज़ार पर करें:";
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareText, url });
+        return;
+      }
+      await handleCopyLink();
+    } catch {
+      // user dismissed share sheet
+    }
+  };
+
+  const unreadChatCount = useMemo(() => {
+    if (!userId) return 0;
+    return chats.reduce((sum, c) => {
+      return sum + (userId === c.buyerId ? c.buyerUnreadCount : c.sellerUnreadCount);
+    }, 0);
+  }, [chats, userId]);
 
   // Compute live listing metrics for OLX-style dashboard
   const stats = useMemo(() => {
@@ -634,7 +703,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
               </div>
 
-              {/* Account Actions */}
+              {/* Account Actions: Location, Language, Share, Copy Link, Logout */}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -654,6 +723,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => void handleShareProfile()}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-[#14532D]/40 bg-[#ECFDF3] hover:bg-[#DCFCE7] text-xs font-bold text-[#14532D] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{isEn ? "Share" : "शेयर करें"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-[#E65100]/40 bg-[#FFF8F1] hover:bg-[#FFEDD5] text-xs font-bold text-[#C2410C] flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                  <span>
+                    {copiedLink
+                      ? isEn
+                        ? "Link Copied"
+                        : "कॉपी हो गया"
+                      : isEn
+                      ? "Copy Link"
+                      : "लिंक कॉपी करें"}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={onLogout}
                   className="ml-auto min-h-[40px] px-3.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 flex items-center gap-1.5 cursor-pointer"
                 >
@@ -661,10 +754,65 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <span>{t.logoutBtn}</span>
                 </button>
               </div>
+
+              {!userId ? null : feedbackMsg && (
+                <div className="rounded-xl bg-[#E8F5E9] border border-[#A5D6A7] text-[#1B5E20] px-3.5 py-2 text-xs font-semibold">
+                  {feedbackMsg}
+                </div>
+              )}
             </div>
           </>
         )}
       </div>
+
+      {/* Compact Chat Button — Opens Full-Page Farmer Profiles & Chat View */}
+      <section
+        id="profile-chat-section"
+        className="bg-white rounded-2xl border border-[#E5E2D7] overflow-hidden"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            if (!userId) {
+              onRequireLogin();
+              return;
+            }
+            onOpenChatsPage();
+          }}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#ECFDF3]/60 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#14532D] text-white flex items-center justify-center shrink-0">
+              <MessageCircle className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-[#0B331B]">
+                  {isEn ? "Chat" : "चैट"}
+                </span>
+                {unreadChatCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#E65100] text-white text-[11px] font-bold inline-flex items-center justify-center tabular-nums">
+                    {unreadChatCount}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-[#535D50] truncate">
+                {userId
+                  ? isEn
+                    ? "Open full page to see all farmer profiles & chat"
+                    : "सभी किसानों की प्रोफ़ाइल देखने और चैट करने के लिए खोलें"
+                  : isEn
+                  ? "Sign in to chat with farmers"
+                  : "किसानों से चैट करने के लिए लॉगिन करें"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-xs font-bold text-[#14532D] shrink-0">
+            <span>{userId ? (isEn ? "Open" : "खोलें") : isEn ? "Login" : "लॉगिन"}</span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
+        </button>
+      </section>
 
       {/* My Listings & Saved Listings Management */}
       {userId && (

@@ -1314,6 +1314,610 @@ Whenever the farmer names a location (village, district, or state) OR asks if an
   res.end();
 });
 
+// 5. Server-side Rural Location Search & Reverse Geocoding Proxy (Photon + Nominatim)
+interface ServerLocationCandidate {
+  id: string;
+  label: string;
+  state: string;
+  district: string;
+  block: string;
+  panchayat: string;
+  village: string;
+  postcode: string;
+  lat: number;
+  lng: number;
+  precision: "village" | "panchayat" | "block" | "district" | "state";
+  source: "photon" | "nominatim";
+}
+
+interface ServerReverseResult {
+  state: string;
+  district: string;
+  block: string;
+  panchayat: string;
+  village: string;
+  postcode: string;
+  displayName: string;
+  lat: number;
+  lng: number;
+  source: "nominatim" | "photon" | "none";
+}
+
+const LOCATION_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const LOCATION_MAX_CACHE = 500;
+const LOCATION_UA = "SmartKisanBazaar/1.0 (contact: bahaigamarbhola@gmail.com)";
+
+const locationSearchCache = new Map<
+  string,
+  { expiresAt: number; results: ServerLocationCandidate[] }
+>();
+const locationReverseCache = new Map<
+  string,
+  { expiresAt: number; result: ServerReverseResult }
+>();
+
+function setBoundedCache<T>(map: Map<string, T>, key: string, value: T): void {
+  if (map.size >= LOCATION_MAX_CACHE) {
+    const firstKey = map.keys().next().value;
+    if (firstKey !== undefined) map.delete(firstKey);
+  }
+  map.set(key, value);
+}
+
+function cleanLocParam(val: unknown, maxLen = 80): string {
+  return String(val || "")
+    .replace(/[^\p{L}\p{N}\s,().-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function isInIndiaBounds(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 6 &&
+    lat <= 38.5 &&
+    lng >= 68 &&
+    lng <= 98
+  );
+}
+
+function stripDistrictSuffix(name: string): string {
+  return String(name || "")
+    .replace(/\s+(district|dist\.?|ज़िला|जिला)$/i, "")
+    .trim();
+}
+
+function stripBlockSuffix(name: string): string {
+  return String(name || "")
+    .replace(/\s+(c\.?d\.?\s*block|block|tehsil|taluk|taluka|subdistrict|sub-district|mandal|prakh?and)$/i, "")
+    .trim();
+}
+
+function inferLocPrecision(
+  rawType: string,
+  village: string,
+  block: string,
+  district: string
+): "village" | "panchayat" | "block" | "district" | "state" {
+  const t = String(rawType || "").toLowerCase();
+  if (["village", "hamlet", "locality", "suburb", "neighbourhood", "isolated_dwelling"].includes(t)) {
+    return "village";
+  }
+  if (["town", "municipality", "block", "subdistrict"].includes(t)) {
+    return "block";
+  }
+  if (["district", "county", "state_district", "city"].includes(t)) {
+    return village ? "village" : block ? "block" : "district";
+  }
+  if (village && village.toLowerCase() !== district.toLowerCase()) return "village";
+  if (block && block.toLowerCase() !== district.toLowerCase()) return "block";
+  if (district) return "district";
+  return "state";
+}
+
+function buildLocLabel(c: {
+  village: string;
+  panchayat: string;
+  block: string;
+  district: string;
+  state: string;
+  postcode: string;
+}): string {
+  const parts: string[] = [];
+  const pushUnique = (val: string) => {
+    const clean = val.trim();
+    if (!clean) return;
+    if (!parts.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      parts.push(clean);
+    }
+  };
+  pushUnique(c.village);
+  pushUnique(c.panchayat);
+  pushUnique(c.block);
+  pushUnique(c.district);
+  pushUnique(c.state);
+  const base = parts.join(", ");
+  return c.postcode ? `${base} (${c.postcode})` : base;
+}
+
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  timeoutMs = 5500,
+  headers: Record<string, string> = {}
+): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": LOCATION_UA,
+        ...headers,
+      },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: {
+    osm_id?: number | string;
+    osm_value?: string;
+    type?: string;
+    name?: string;
+    state?: string;
+    county?: string;
+    district?: string;
+    city?: string;
+    town?: string;
+    village?: string;
+    locality?: string;
+    suburb?: string;
+    postcode?: string;
+    countrycode?: string;
+    country?: string;
+  };
+}
+
+function cleanVillagePoiName(raw: string): string {
+  const clean = String(raw || "").trim();
+  if (!clean) return "";
+  // Drop obvious facility/POI names so farmers don't see "CHC, Pathargama" or "SubCentre, Sarotiya" as their village
+  if (/^(chc|phc|sub\s*centre|sub-centre|subcenter|hsc|anganwadi|school|college|bank|atm|petrol|hospital|clinic|temple|mosque|station|bus\s*stand)\b/i.test(clean)) {
+    return "";
+  }
+  if (/\b(thermal power|power station|hospital|railway station|police station|post office|college|university|stadium|airport)\b/i.test(clean)) {
+    return "";
+  }
+  return clean;
+}
+
+function normalizePhotonFeature(
+  f: PhotonFeature,
+  hintDistrict = "",
+  hintBlock = ""
+): ServerLocationCandidate | null {
+  const coords = f.geometry?.coordinates;
+  if (!coords || coords.length < 2) return null;
+  const lng = Number(coords[0]);
+  const lat = Number(coords[1]);
+  if (!isInIndiaBounds(lat, lng)) return null;
+
+  const p = f.properties || {};
+  const cc = String(p.countrycode || "").toUpperCase();
+  if (cc && cc !== "IN") return null;
+
+  const state = normalizeMandiState(cleanLocParam(p.state));
+  // Photon often puts Indian CD Blocks inside `county` (e.g. "Pathargama" inside Godda district)
+  let district = stripDistrictSuffix(cleanLocParam(p.district || p.county || ""));
+  const photonType = String(p.type || p.osm_value || "").toLowerCase();
+  const rawName = cleanLocParam(p.name || "");
+
+  let block = "";
+  let village = "";
+
+  const subdistrictHint = stripBlockSuffix(cleanLocParam(p.city || p.town || ""));
+  const villageHint = cleanVillagePoiName(cleanLocParam(p.village || p.locality || p.suburb || ""));
+
+  if (photonType === "state") {
+    district = "";
+  } else if (photonType === "county" || photonType === "district") {
+    district = district || stripDistrictSuffix(rawName);
+  } else if (photonType === "city" || photonType === "town" || p.osm_value === "town") {
+    if (subdistrictHint && subdistrictHint.toLowerCase() !== district.toLowerCase()) {
+      block = subdistrictHint;
+    } else if (rawName && rawName.toLowerCase() !== district.toLowerCase()) {
+      block = stripBlockSuffix(rawName);
+    }
+  } else {
+    village = cleanVillagePoiName(rawName) || villageHint;
+    if (subdistrictHint && subdistrictHint.toLowerCase() !== district.toLowerCase()) {
+      block = subdistrictHint;
+    }
+    if (village && village.toLowerCase() === block.toLowerCase()) {
+      village = "";
+    }
+  }
+
+  // If Photon put the user's known Block name into `district` (common in Jharkhand/Bihar OSM), fix it
+  if (
+    hintDistrict &&
+    district &&
+    district.toLowerCase() !== hintDistrict.toLowerCase() &&
+    ((hintBlock && district.toLowerCase() === hintBlock.toLowerCase()) ||
+      (!p.district && p.county && rawName.toLowerCase() === district.toLowerCase()))
+  ) {
+    if (!block) block = stripBlockSuffix(district);
+    district = stripDistrictSuffix(hintDistrict);
+  }
+
+  // Never duplicate district name blindly into block
+  if (block && district && block.toLowerCase() === district.toLowerCase()) {
+    block = "";
+  }
+  if (!state && !district && !block && !village) return null;
+
+  const postcode = cleanLocParam(p.postcode, 12).replace(/[^0-9]/g, "").slice(0, 6);
+  const precision = inferLocPrecision(p.osm_value || p.type || "", village, block, district);
+  const label = buildLocLabel({ village, panchayat: "", block, district, state, postcode });
+
+  return {
+    id: `photon_${String(p.osm_id || "")}_${lat.toFixed(4)}_${lng.toFixed(4)}`,
+    label,
+    state,
+    district,
+    block,
+    panchayat: "",
+    village,
+    postcode,
+    lat: Number(lat.toFixed(6)),
+    lng: Number(lng.toFixed(6)),
+    precision,
+    source: "photon",
+  };
+}
+
+interface NominatimItem {
+  place_id?: number | string;
+  lat?: string;
+  lon?: string;
+  type?: string;
+  addresstype?: string;
+  display_name?: string;
+  name?: string;
+  address?: Record<string, string>;
+}
+
+function normalizeNominatimAddress(addr: Record<string, string>, fallbackName = "", rawType = "") {
+  const state = normalizeMandiState(cleanLocParam(addr.state || ""));
+  const rawStateDistrict = stripDistrictSuffix(cleanLocParam(addr.state_district || ""));
+  const rawCounty = stripDistrictSuffix(cleanLocParam(addr.county || ""));
+  const district = rawStateDistrict || rawCounty;
+
+  // Only treat county/subdistrict/municipality as block when distinct from district
+  let block = stripBlockSuffix(
+    cleanLocParam(addr.subdistrict || addr.tehsil || addr.block || addr.town || "")
+  );
+  if (!block && rawStateDistrict && rawCounty && rawCounty.toLowerCase() !== rawStateDistrict.toLowerCase()) {
+    block = stripBlockSuffix(rawCounty);
+  }
+  if (block && district && block.toLowerCase() === district.toLowerCase()) {
+    block = "";
+  }
+
+  let village = cleanVillagePoiName(
+    cleanLocParam(
+      addr.village || addr.hamlet || addr.locality || addr.isolated_dwelling || addr.suburb || addr.neighbourhood || ""
+    )
+  );
+  if (!village && ["village", "hamlet", "locality"].includes(rawType.toLowerCase())) {
+    village = cleanVillagePoiName(cleanLocParam(fallbackName));
+  }
+  if (village && district && village.toLowerCase() === district.toLowerCase()) {
+    village = "";
+  }
+  if (!village && !block && addr.city) {
+    const cityClean = cleanLocParam(addr.city);
+    if (cityClean && cityClean.toLowerCase() !== district.toLowerCase()) {
+      block = cityClean;
+    }
+  }
+
+  const postcode = cleanLocParam(addr.postcode || "", 12).replace(/[^0-9]/g, "").slice(0, 6);
+  return { state, district, block, panchayat: "", village, postcode };
+}
+
+function normalizeNominatimItem(item: NominatimItem): ServerLocationCandidate | null {
+  const lat = Number(item.lat);
+  const lng = Number(item.lon);
+  if (!isInIndiaBounds(lat, lng)) return null;
+  const addr = item.address || {};
+  const rawType = String(item.addresstype || item.type || "");
+  const parts = normalizeNominatimAddress(addr, item.name || "", rawType);
+  if (!parts.state && !parts.district && !parts.block && !parts.village) return null;
+
+  const precision = inferLocPrecision(rawType, parts.village, parts.block, parts.district);
+  const label = buildLocLabel(parts);
+  return {
+    id: `osm_${String(item.place_id || "")}_${lat.toFixed(4)}_${lng.toFixed(4)}`,
+    label,
+    ...parts,
+    lat: Number(lat.toFixed(6)),
+    lng: Number(lng.toFixed(6)),
+    precision,
+    source: "nominatim",
+  };
+}
+
+function candidateMatchesQuery(c: ServerLocationCandidate, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (/^\d{6}$/.test(q)) {
+    return c.postcode === q;
+  }
+  const haystack = `${c.village} ${c.panchayat} ${c.block} ${c.district} ${c.state} ${c.postcode}`.toLowerCase();
+  if (haystack.includes(q)) return true;
+  // Require at least the primary search token (non-numeric) to match
+  const tokens = q.split(/[\s,]+/).filter((t) => t.length >= 3);
+  if (tokens.length === 0) return true;
+  return tokens.some((tok) => haystack.includes(tok));
+}
+
+function deduplicateCandidates(list: ServerLocationCandidate[]): ServerLocationCandidate[] {
+  const out: ServerLocationCandidate[] = [];
+  for (const item of list) {
+    const dup = out.some(
+      (existing) =>
+        existing.label.toLowerCase() === item.label.toLowerCase() ||
+        (Math.abs(existing.lat - item.lat) < 0.008 &&
+          Math.abs(existing.lng - item.lng) < 0.008 &&
+          existing.village.toLowerCase() === item.village.toLowerCase() &&
+          existing.block.toLowerCase() === item.block.toLowerCase())
+    );
+    if (!dup) out.push(item);
+  }
+  return out.slice(0, 10);
+}
+
+app.get("/api/location/search", async (req, res) => {
+  const q = cleanLocParam(req.query.q, 100);
+  const state = normalizeMandiState(cleanLocParam(req.query.state, 60));
+  const district = normalizeMandiDistrict(cleanLocParam(req.query.district, 60));
+  const block = cleanLocParam(req.query.block, 60);
+  const village = cleanLocParam(req.query.village, 60);
+
+  if (!q && !village && !block && !district && !state) {
+    res.json({ results: [] });
+    return;
+  }
+
+  const cacheKey = `${q}|${village}|${block}|${district}|${state}`.toLowerCase();
+  const cached = locationSearchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.json({ results: cached.results });
+    return;
+  }
+
+  // Tiered queries: never glue Panchayat into OSM query because it often returns []
+  const queryCandidates: string[] = [];
+  const pushQuery = (val: string) => {
+    const clean = val.replace(/\s+/g, " ").trim();
+    if (clean.length >= 2 && !queryCandidates.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      queryCandidates.push(clean);
+    }
+  };
+
+  if (q) {
+    if (block || district || state) {
+      pushQuery([q, block, district, state].filter(Boolean).join(", "));
+      if (district || state) {
+        pushQuery([q, district, state].filter(Boolean).join(", "));
+      }
+    }
+    pushQuery(`${q} India`);
+  } else {
+    if (village) {
+      pushQuery([village, block, district, state].filter(Boolean).join(", "));
+      pushQuery([village, district, state].filter(Boolean).join(", "));
+    }
+    if (block) {
+      pushQuery([block, district, state].filter(Boolean).join(", "));
+    }
+    if (district) {
+      pushQuery([district, state].filter(Boolean).join(", "));
+    } else if (state) {
+      pushQuery(`${state} India`);
+    }
+  }
+
+  const relevanceTarget = q || village || block || "";
+  const collected: ServerLocationCandidate[] = [];
+
+  // 1. Primary: Photon (fast, reliable)
+  for (const text of queryCandidates.slice(0, 3)) {
+    const photonUrl = new URL("https://photon.komoot.io/api/");
+    photonUrl.searchParams.set("q", text);
+    photonUrl.searchParams.set("limit", "8");
+    photonUrl.searchParams.set("lang", "en");
+    const data = await fetchJsonWithTimeout<{ features?: PhotonFeature[] }>(
+      photonUrl.toString(),
+      5000
+    );
+    const features = Array.isArray(data?.features) ? data.features : [];
+    for (const f of features) {
+      const normalized = normalizePhotonFeature(f, district, block);
+      if (!normalized) continue;
+      // Drop unrelated POIs/districts when searching for a specific village/name
+      if (relevanceTarget && !candidateMatchesQuery(normalized, relevanceTarget)) continue;
+      // Drop empty-village/empty-block rows if searching for a specific place that isn't a district
+      if (q && !normalized.village && !normalized.block && normalized.district.toLowerCase() !== q.toLowerCase()) {
+        continue;
+      }
+      collected.push(normalized);
+    }
+    if (collected.length >= 5) break;
+  }
+
+  // 2. Secondary fallback: Nominatim (if Photon gave fewer than 3 relevant hits)
+  if (collected.length < 3) {
+    for (const text of queryCandidates.slice(0, 2)) {
+      const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
+      nomUrl.searchParams.set("format", "jsonv2");
+      nomUrl.searchParams.set("limit", "6");
+      nomUrl.searchParams.set("countrycodes", "in");
+      nomUrl.searchParams.set("addressdetails", "1");
+      nomUrl.searchParams.set("accept-language", "en");
+      nomUrl.searchParams.set("q", `${text.replace(/\bIndia\b/i, "").trim()}, India`);
+      const items = await fetchJsonWithTimeout<NominatimItem[]>(nomUrl.toString(), 5500);
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const normalized = normalizeNominatimItem(item);
+          if (!normalized) continue;
+          if (relevanceTarget && !candidateMatchesQuery(normalized, relevanceTarget)) continue;
+          collected.push(normalized);
+        }
+      }
+      if (collected.length >= 5) break;
+    }
+  }
+
+  // Sort results preferring matches in the user's selected state/district
+  const stateLower = state.toLowerCase();
+  const distLower = district.toLowerCase();
+  const sorted = deduplicateCandidates(collected).sort((a, b) => {
+    const score = (x: ServerLocationCandidate) => {
+      let s = 0;
+      if (stateLower && x.state.toLowerCase() === stateLower) s += 10;
+      if (distLower && x.district.toLowerCase() === distLower) s += 8;
+      if (x.precision === "village") s += 3;
+      else if (x.precision === "block") s += 2;
+      return s;
+    };
+    return score(b) - score(a);
+  });
+
+  setBoundedCache(locationSearchCache, cacheKey, {
+    expiresAt: Date.now() + LOCATION_CACHE_TTL_MS,
+    results: sorted,
+  });
+
+  res.json({ results: sorted });
+});
+
+app.get("/api/location/reverse", async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    res.status(400).json({ error: "Valid lat and lng coordinates are required." });
+    return;
+  }
+
+  const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const cached = locationReverseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.json(cached.result);
+    return;
+  }
+
+  const emptyResult: ServerReverseResult = {
+    state: "",
+    district: "",
+    block: "",
+    panchayat: "",
+    village: "",
+    postcode: "",
+    displayName: "",
+    lat: Number(lat.toFixed(6)),
+    lng: Number(lng.toFixed(6)),
+    source: "none",
+  };
+
+  // Run Photon reverse and Nominatim reverse cleanly; prefer richer Nominatim address details
+  const nomUrl = new URL("https://nominatim.openstreetmap.org/reverse");
+  nomUrl.searchParams.set("format", "jsonv2");
+  nomUrl.searchParams.set("lat", String(lat));
+  nomUrl.searchParams.set("lon", String(lng));
+  nomUrl.searchParams.set("zoom", "18");
+  nomUrl.searchParams.set("addressdetails", "1");
+  nomUrl.searchParams.set("accept-language", "en");
+
+  const photonUrl = new URL("https://photon.komoot.io/reverse");
+  photonUrl.searchParams.set("lat", String(lat));
+  photonUrl.searchParams.set("lon", String(lng));
+  photonUrl.searchParams.set("lang", "en");
+
+  const [nomData, photonData] = await Promise.all([
+    fetchJsonWithTimeout<NominatimItem>(nomUrl.toString(), 5500),
+    fetchJsonWithTimeout<{ features?: PhotonFeature[] }>(photonUrl.toString(), 5500),
+  ]);
+
+  let result: ServerReverseResult = emptyResult;
+
+  if (nomData?.address) {
+    const parts = normalizeNominatimAddress(
+      nomData.address,
+      nomData.name || "",
+      String(nomData.addresstype || nomData.type || "")
+    );
+    result = {
+      ...parts,
+      displayName: buildLocLabel(parts) || String(nomData.display_name || "").slice(0, 180),
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      source: "nominatim",
+    };
+  }
+
+  // Enrich missing fields (or use fully) from Photon reverse
+  const firstPhoton = photonData?.features?.[0];
+  if (firstPhoton) {
+    const normPhoton = normalizePhotonFeature(firstPhoton);
+    if (normPhoton) {
+      if (result.source === "none") {
+        result = {
+          state: normPhoton.state,
+          district: normPhoton.district,
+          block: normPhoton.block,
+          panchayat: "",
+          village: normPhoton.village,
+          postcode: normPhoton.postcode,
+          displayName: normPhoton.label,
+          lat: Number(lat.toFixed(6)),
+          lng: Number(lng.toFixed(6)),
+          source: "photon",
+        };
+      } else {
+        if (!result.state && normPhoton.state) result.state = normPhoton.state;
+        if (!result.district && normPhoton.district) result.district = normPhoton.district;
+        if (!result.block && normPhoton.block && normPhoton.block.toLowerCase() !== result.district.toLowerCase()) {
+          result.block = normPhoton.block;
+        }
+        if (!result.village && normPhoton.village) result.village = normPhoton.village;
+        if (!result.postcode && normPhoton.postcode) result.postcode = normPhoton.postcode;
+        result.displayName = buildLocLabel(result) || result.displayName;
+      }
+    }
+  }
+
+  if (result.source !== "none") {
+    setBoundedCache(locationReverseCache, cacheKey, {
+      expiresAt: Date.now() + LOCATION_CACHE_TTL_MS,
+      result,
+    });
+  }
+
+  res.json(result);
+});
+
 async function startServer() {
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import("vite");

@@ -15,6 +15,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'yji52953@gmail.com'
+          || request.auth.token.email == 'bahaigamarbhola@gmail.com'
+        );
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -75,6 +84,7 @@ service cloud.firestore {
         && isBoundedString(data.drawableKey, 60)
         && data.photoUris is list && data.photoUris.size() <= 6
         && (data.photoUris.size() == 0 || data.photoUris[0] is string)
+        && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500 && (data.videoUrl == '' || data.videoUrl.matches('^https?://.*'))))
         && data.sold is bool
         && data.moderationStatus in ['APPROVED', 'PENDING', 'REJECTED']
         && isBoundedString(data.moderationReason, 300)
@@ -99,6 +109,56 @@ service cloud.firestore {
         && isNonEmptyString(data.medicineAndDosage, 1000)
         && isNonEmptyString(data.preventionTip, 800)
         && isNonEmptyString(data.urgency, 60)
+        && data.createdAt is timestamp;
+    }
+
+    function isChatParticipant(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId)).data;
+      return isSignedIn() && (chat.buyerId == request.auth.uid || chat.sellerId == request.auth.uid);
+    }
+
+    function isValidChat(data, chatId) {
+      return data.chatId == chatId
+        && isValidId(data.chatId)
+        && isValidId(data.buyerId)
+        && isValidId(data.sellerId)
+        && data.buyerId != data.sellerId
+        && isNonEmptyString(data.buyerName, 80)
+        && isNonEmptyString(data.sellerName, 80)
+        && isValidId(data.listingId)
+        && isNonEmptyString(data.listingTitle, 160)
+        && data.listingPrice is int && data.listingPrice >= 0 && data.listingPrice <= 100000000
+        && isBoundedString(data.listingPhoto, 400)
+        && isBoundedString(data.lastMessageText, 500)
+        && isBoundedString(data.lastMessageSenderId, 128)
+        && data.lastMessageAt is timestamp
+        && data.buyerUnreadCount is int && data.buyerUnreadCount >= 0 && data.buyerUnreadCount <= 9999
+        && data.sellerUnreadCount is int && data.sellerUnreadCount >= 0 && data.sellerUnreadCount <= 9999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, chatId, messageId) {
+      return data.messageId == messageId
+        && data.chatId == chatId
+        && isValidId(data.messageId)
+        && isValidId(data.chatId)
+        && isValidId(data.senderId)
+        && isNonEmptyString(data.senderName, 80)
+        && isNonEmptyString(data.text, 1000)
+        && data.offerPrice is int && data.offerPrice >= 0 && data.offerPrice <= 100000000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.notificationId == notificationId
+        && isValidId(data.notificationId)
+        && isNonEmptyString(data.title, 120)
+        && isNonEmptyString(data.message, 1000)
+        && data.category in ['INFO', 'MANDI', 'WEATHER', 'ALERT']
+        && isNonEmptyString(data.senderName, 80)
+        && isValidId(data.senderUid)
+        && data.senderUid == request.auth.uid
         && data.createdAt is timestamp;
     }
 
@@ -156,7 +216,7 @@ service cloud.firestore {
             'priceRupees', 'priceUnitHi', 'quantityHi', 'descriptionHi',
             'sellerName', 'phone', 'state', 'district', 'block',
             'panchayat', 'village', 'latitude', 'longitude',
-            'drawableKey', 'photoUris', 'sold',
+            'drawableKey', 'photoUris', 'videoUrl', 'sold',
             'moderationStatus', 'moderationReason', 'createdAt', 'updatedAt'
           ])
           && isValidListing(incoming(), userId)
@@ -221,6 +281,117 @@ service cloud.firestore {
         && existing().sold == false;
       allow list: if existing().moderationStatus == 'APPROVED'
         && existing().sold == false;
+    }
+
+    // 6. Private 1-to-1 buyer <-> seller marketplace chats
+    match /chats/{chatId} {
+      allow get: if isSignedIn()
+        && isValidId(chatId)
+        && (
+          resource == null
+          || existing().buyerId == request.auth.uid
+          || existing().sellerId == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(chatId)
+        && incoming().keys().hasAll([
+          'chatId', 'buyerId', 'sellerId', 'buyerName', 'sellerName',
+          'listingId', 'listingTitle', 'listingPrice', 'listingPhoto',
+          'lastMessageText', 'lastMessageSenderId', 'lastMessageAt',
+          'buyerUnreadCount', 'sellerUnreadCount', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'chatId', 'buyerId', 'sellerId', 'buyerName', 'sellerName',
+          'listingId', 'listingTitle', 'listingPrice', 'listingPhoto',
+          'lastMessageText', 'lastMessageSenderId', 'lastMessageAt',
+          'buyerUnreadCount', 'sellerUnreadCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidChat(incoming(), chatId)
+        && incoming().buyerId == request.auth.uid
+        && incoming().lastMessageAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().buyerUnreadCount == 0
+        && incoming().sellerUnreadCount == 0
+        && exists(/databases/$(database)/documents/users/$(incoming().sellerId)/listings/$(incoming().listingId));
+      allow update: if isSignedIn()
+        && isValidId(chatId)
+        && isValidChat(incoming(), chatId)
+        && (existing().buyerId == request.auth.uid || existing().sellerId == request.auth.uid)
+        && incoming().chatId == existing().chatId
+        && incoming().buyerId == existing().buyerId
+        && incoming().sellerId == existing().sellerId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Participant sends a message & updates summary atomically
+          (incoming().lastMessageSenderId == request.auth.uid
+            && incoming().lastMessageAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText', 'lastMessageSenderId', 'lastMessageAt',
+              'buyerUnreadCount', 'sellerUnreadCount', 'updatedAt'
+            ]))
+          // Action 2: Buyer marks own unread count cleared
+          || (existing().buyerId == request.auth.uid
+            && incoming().buyerUnreadCount == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['buyerUnreadCount', 'updatedAt']))
+          // Action 3: Seller marks own unread count cleared
+          || (existing().sellerId == request.auth.uid
+            && incoming().sellerUnreadCount == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['sellerUnreadCount', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      // Immutable messages scoped strictly to the 2 parent chat participants
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId)
+          && isValidId(messageId)
+          && isChatParticipant(chatId);
+        allow list: if isChatParticipant(chatId);
+        allow create: if isSignedIn()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && incoming().keys().hasAll([
+            'messageId', 'chatId', 'senderId', 'senderName',
+            'text', 'offerPrice', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'messageId', 'chatId', 'senderId', 'senderName',
+            'text', 'offerPrice', 'createdAt'
+          ])
+          && isValidChatMessage(incoming(), chatId, messageId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isChatParticipant(chatId)
+          && existsAfter(/databases/$(database)/documents/chats/$(chatId))
+          && getAfter(/databases/$(database)/documents/chats/$(chatId)).data.lastMessageSenderId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/chats/$(chatId)).data.updatedAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // 7. Admin broadcast notifications (public non-PII announcements; write/delete strictly Admin-only)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId)
+        && existing().category in ['INFO', 'MANDI', 'WEATHER', 'ALERT'];
+      allow list: if resource.data.category in ['INFO', 'MANDI', 'WEATHER', 'ALERT'];
+      allow create: if isAdmin()
+        && isValidId(notificationId)
+        && incoming().keys().hasAll([
+          'notificationId', 'title', 'message', 'category',
+          'senderName', 'senderUid', 'createdAt'
+        ])
+        && incoming().keys().hasOnly([
+          'notificationId', 'title', 'message', 'category',
+          'senderName', 'senderUid', 'createdAt'
+        ])
+        && isValidNotification(incoming(), notificationId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(notificationId);
     }
   }
 }

@@ -8,7 +8,7 @@ export type ModerationStatus = "APPROVED" | "PENDING" | "REJECTED";
 
 export type DoctorTargetType = "CROP" | "LIVESTOCK";
 
-export type NavTab = "home" | "seeds" | "doctor" | "machinery" | "profile";
+export type NavTab = "home" | "seeds" | "doctor" | "machinery" | "profile" | "chats";
 
 export interface UserProfile {
   userId: string;
@@ -48,6 +48,7 @@ export interface Listing {
   longitude: number | null;
   drawableKey?: string;
   photoUris: string[];
+  videoUrl?: string;
   isUserCreated?: boolean;
   sold: boolean;
   moderationStatus: ModerationStatus;
@@ -89,5 +90,46 @@ export interface DoctorLog {
   medicineAndDosage: string;
   preventionTip: string;
   urgency: "LOW" | "MEDIUM" | "HIGH" | string;
+  createdAt: number;
+}
+
+export interface ChatThread {
+  chatId: string;
+  buyerId: string;
+  sellerId: string;
+  buyerName: string;
+  sellerName: string;
+  listingId: string;
+  listingTitle: string;
+  listingPrice: number;
+  listingPhoto: string;
+  lastMessageText: string;
+  lastMessageSenderId: string;
+  lastMessageAt: number;
+  buyerUnreadCount: number;
+  sellerUnreadCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ChatMessage {
+  messageId: string;
+  chatId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  offerPrice: number;
+  createdAt: number;
+}
+
+export type NotificationCategory = "INFO" | "MANDI" | "WEATHER" | "ALERT";
+
+export interface AdminNotification {
+  notificationId: string;
+  title: string;
+  message: string;
+  category: NotificationCategory;
+  senderName: string;
+  senderUid: string;
   createdAt: number;
 }

@@ -214,7 +214,7 @@ export const MandiBhavBar: React.FC<MandiBhavBarProps> = ({
     <>
       <section
         aria-label={languageCode === "en" ? "Live Mandi Rates" : "लाइव मंडी भाव"}
-        className="rounded-2xl bg-gradient-to-br from-[#0F3D14] via-[#1B5E20] to-[#004D40] text-white p-3 sm:p-4 shadow-sm space-y-2.5"
+        className="rounded-2xl bg-[#0B331B] border border-[#14532D] text-white p-3.5 sm:p-5 space-y-3"
       >
         {/* Header row */}
         <div className="flex items-start sm:items-center justify-between gap-2">
@@ -318,38 +318,57 @@ export const MandiBhavBar: React.FC<MandiBhavBarProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
             {previewRecords.map((item, idx) => {
               const displayCrop =
                 languageCode === "en" ? item.commodity : getHindiCommodityName(item.commodity);
+              const span = Math.max(1, item.maxPrice - item.minPrice);
+              const pct =
+                item.maxPrice > item.minPrice
+                  ? Math.min(100, Math.max(0, Math.round(((item.modalPrice - item.minPrice) / span) * 100)))
+                  : 50;
               return (
-                <button
+                <div
                   key={`${item.market}-${item.commodity}-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    setSearchTerm(item.commodity);
-                    setShowFullModal(true);
-                  }}
-                  className="text-left min-w-[148px] max-w-[172px] shrink-0 rounded-xl bg-white text-[#1B2118] px-3 py-2 hover:bg-[#FFFDF5] transition-colors cursor-pointer flex flex-col justify-between gap-1 shadow-xs"
+                  className="text-left min-w-[172px] max-w-[196px] shrink-0 rounded-xl bg-white text-[#161C15] p-3 hover:bg-[#FAFDFB] transition-all flex flex-col justify-between gap-2"
                 >
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#1B2118] truncate">{displayCrop}</div>
-                    <div className="text-[10px] text-[#566052] truncate">
-                      {item.market.replace(/\s*APMC$/i, "")} · {item.district}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTerm(item.commodity);
+                      setShowFullModal(true);
+                    }}
+                    className="text-left cursor-pointer space-y-1.5 w-full"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-[#161C15] truncate">{displayCrop}</div>
+                      <div className="text-[11px] text-[#535D50] truncate">
+                        {item.market.replace(/\s*APMC$/i, "")} · {item.district}
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <div className="font-num text-sm font-bold text-[#1B5E20] leading-tight">
-                      ₹{formatRupees(item.modalPrice)}
-                      <span className="text-[10px] font-medium text-[#566052] ml-0.5">
-                        /{languageCode === "en" ? "qtl" : "क्विं."}
-                      </span>
+                    <div>
+                      <div className="font-num text-base font-bold text-[#14532D] leading-tight">
+                        ₹{formatRupees(item.modalPrice)}
+                        <span className="text-[10px] font-medium text-[#535D50] ml-0.5">
+                          /{languageCode === "en" ? "qtl" : "क्विं."}
+                        </span>
+                      </div>
+                      {/* Visual min-modal-max position bar */}
+                      <div className="mt-1.5 space-y-1">
+                        <div className="relative h-1.5 rounded-full bg-[#EFEFEA] overflow-hidden">
+                          <div
+                            className="absolute inset-y-0 left-0 bg-[#14532D]/80 rounded-full"
+                            style={{ width: `${Math.max(12, pct)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] text-[#535D50] font-num">
+                          <span>₹{formatRupees(item.minPrice)}</span>
+                          <span>₹{formatRupees(item.maxPrice)}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[10px] text-[#566052] font-num truncate">
-                      ₹{formatRupees(item.minPrice)} – ₹{formatRupees(item.maxPrice)}
-                    </div>
-                  </div>
-                </button>
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -478,14 +497,14 @@ export const MandiBhavBar: React.FC<MandiBhavBarProps> = ({
                         )}
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <div className="font-num text-base font-bold text-[#1B5E20]">
+                      <div className="text-right shrink-0 space-y-1">
+                        <div className="font-num text-base font-bold text-[#14532D]">
                           ₹{formatRupees(r.modalPrice)}
-                          <span className="text-[11px] font-medium text-[#566052] ml-0.5">
+                          <span className="text-[11px] font-medium text-[#535D50] ml-0.5">
                             /{languageCode === "en" ? "qtl" : "क्विं."}
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#566052] font-num">
+                        <div className="text-[11px] text-[#535D50] font-num">
                           ₹{formatRupees(r.minPrice)} – ₹{formatRupees(r.maxPrice)}
                         </div>
                       </div>

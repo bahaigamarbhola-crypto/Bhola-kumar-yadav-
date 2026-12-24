@@ -12,9 +12,9 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { db, handleFirestoreError, OperationType, toMillis } from "./firebase";
-import { SAMPLE_LISTINGS } from "../data/sampleData";
+import { auth, db, handleFirestoreError, OperationType, toMillis } from "./firebase";
 import { isListingExpired } from "../utils/fuzzySearch";
+import { sanitizeVideoUrl } from "../utils/videoUrl";
 import type {
   CategoryId,
   DoctorLog,
@@ -107,6 +107,7 @@ function normalizeListing(
     longitude: typeof raw.longitude === "number" ? raw.longitude : null,
     drawableKey: typeof raw.drawableKey === "string" ? raw.drawableKey : drawableKeyForCategory(safeCat),
     photoUris: Array.isArray(raw.photoUris) ? raw.photoUris.map(String) : [],
+    videoUrl: typeof raw.videoUrl === "string" ? sanitizeVideoUrl(raw.videoUrl) : "",
     isUserCreated: true,
     sold: Boolean(raw.sold),
     moderationStatus: safeMod,
@@ -205,11 +206,10 @@ export async function saveUserProfile(
 }
 
 /**
- * Loads real OLX-style marketplace listings across all farmers:
+ * Loads ONLY real Firestore marketplace listings across all farmers:
  * 1) Public collectionGroup("listings") restricted by Firestore rules to APPROVED & unsold items.
  * 2) Merges signed-in user's own active APPROVED listings (deduplicated by listingId).
- * 3) Includes baseline SAMPLE_LISTINGS so empty districts/cold starts stay helpful.
- * Gracefully falls back if offline or while a composite index is still building.
+ * No demo/sample ads are injected.
  */
 export async function fetchApprovedListings(currentUserId?: string): Promise<Listing[]> {
   const byId = new Map<string, Listing>();
@@ -245,19 +245,18 @@ export async function fetchApprovedListings(currentUserId?: string): Promise<Lis
     }
   }
 
-  const cloudListings = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
-  for (const sample of SAMPLE_LISTINGS) {
-    if (!byId.has(sample.listingId)) {
-      cloudListings.push(sample);
-    }
-  }
-  return cloudListings;
+  return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function fetchMyListings(userId: string): Promise<Listing[]> {
+  if (!userId || !auth.currentUser || auth.currentUser.uid !== userId) return [];
   const path = `users/${userId}/listings`;
   try {
-    const q = query(collection(db, "users", userId, "listings"), limit(80));
+    const q = query(
+      collection(db, "users", userId, "listings"),
+      where("userId", "==", userId),
+      limit(80)
+    );
     const snap = await getDocs(q);
     const list: Listing[] = [];
     snap.forEach((docSnap) => {
@@ -289,6 +288,7 @@ export interface CreateListingInput {
   latitude: number | null;
   longitude: number | null;
   photoUris: string[];
+  videoUrl?: string;
   moderationStatus: ModerationStatus;
   moderationReason: string;
 }
@@ -341,6 +341,7 @@ export async function createListing(input: CreateListingInput): Promise<string> 
       longitude: clampLng(input.longitude),
       drawableKey: drawableKeyForCategory(input.categoryId),
       photoUris: input.photoUris.slice(0, 6),
+      videoUrl: sanitizeVideoUrl(input.videoUrl),
       sold: false,
       moderationStatus: input.moderationStatus,
       moderationReason: clampStr(input.moderationReason, 300, ""),
@@ -427,6 +428,7 @@ export async function renewListingFor30Days(
     latitude: listing.latitude,
     longitude: listing.longitude,
     photoUris: listing.photoUris,
+    videoUrl: listing.videoUrl,
     moderationStatus: listing.moderationStatus === "REJECTED" ? "PENDING" : listing.moderationStatus,
     moderationReason: listing.moderationReason,
   });
@@ -437,9 +439,14 @@ export async function renewListingFor30Days(
 }
 
 export async function fetchSavedListingIds(userId: string): Promise<string[]> {
+  if (!userId || !auth.currentUser || auth.currentUser.uid !== userId) return [];
   const path = `users/${userId}/saved_listings`;
   try {
-    const q = query(collection(db, "users", userId, "saved_listings"), limit(100));
+    const q = query(
+      collection(db, "users", userId, "saved_listings"),
+      where("userId", "==", userId),
+      limit(100)
+    );
     const snap = await getDocs(q);
     const ids: string[] = [];
     snap.forEach((docSnap) => {
@@ -476,9 +483,14 @@ export async function toggleSaveListing(
 }
 
 export async function fetchDoctorLogs(userId: string): Promise<DoctorLog[]> {
+  if (!userId || !auth.currentUser || auth.currentUser.uid !== userId) return [];
   const path = `users/${userId}/doctor_logs`;
   try {
-    const q = query(collection(db, "users", userId, "doctor_logs"), limit(50));
+    const q = query(
+      collection(db, "users", userId, "doctor_logs"),
+      where("userId", "==", userId),
+      limit(50)
+    );
     const snap = await getDocs(q);
     const logs: DoctorLog[] = [];
     snap.forEach((docSnap) => {
